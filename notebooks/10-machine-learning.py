@@ -15,7 +15,7 @@
 
 import marimo
 
-__generated_with = "0.26.1"
+__generated_with = "0.24.2"
 app = marimo.App(width="medium", sql_output="polars")
 
 
@@ -536,6 +536,7 @@ def _(
             3,
         ),
     }
+    # FIT IS THE MOST IMPORTANT FUNCTION AND FIT = TRAIN
     return
 
 
