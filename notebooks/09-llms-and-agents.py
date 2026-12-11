@@ -183,6 +183,30 @@ def _(mo):
     return
 
 
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    1. By changing LETTERS_LOOKED_AT from 1 to 3, I expect the accuracy to improve, as more letters are considered for each prediction which leads to a higher chance of the towns being real.
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    2. At TEMPERATURE = 0.3, the names are short and look more like real syllables: *m, wan, bon, burton, werin, m, chameleld, han, storeron, waton, fin, we*. Low temperature makes the model stick close to the most common next letters, so it writes safer, more pattern-following names. At TEMPERATURE = 2.0, the names get longer and less recognizable, mixing letters that would not normally follow each other, like *gashfinachestin* and *nblepexfonen*. High temperature gives rare letters almost as much chance as common ones, so the model wanders further from real spelling patterns.
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    3. Among the made-up names, reverett is not a real Massachusetts town, but it sounds like one. It is close to the sound of two real towns, Revere and Everett. To tell that it is not real, a person would need to know the actual list of the 351 Massachusetts town names — the model has no way to check this itself, since it only picked letters that commonly follow each other. It does not know which combinations spell a real place and which do not.
+    """)
+    return
+
+
 @app.cell
 def _(count_next_letters, random, town_names):
     LETTERS_LOOKED_AT = 3
@@ -298,6 +322,22 @@ def _(mo):
     return
 
 
+@app.cell
+def _(mo):
+    mo.md(r"""
+    2. A pattern in its names that nobody told it about: several of the made-up names share endings, such as *-ham* (*bongham, wentham, bratham*) and *-ston* (*neston*). Nobody told the model that Massachusetts town names often end in a small set of suffixes like these — real examples are *Wrentham* and *Dedham* for *-ham*, and *Weston* and *Boston* for *-ston*. The model found this pattern on its own, just from seeing which letters tend to follow each other near the end of a name.
+    """)
+    return
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    3. Changing `temperature` from 0.5 to 1.0 on line 187, the names produced are more varied: some are much longer and stranger (*easthbrkfilesher*, and *hesngu amah*, which even has a space in it), and one is a single letter (*a*). Fewer names share a recognizable ending. After changing num_steps to 200, the code ran faster since there were less runs; however the loss was lower. Instead of being 2.9 with 1000 steps, it was 2.6 with 200.
+    """)
+    return
+
+
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
@@ -387,7 +427,7 @@ def _():
     def text_of(model_reply):
         return "".join(block.text for block in model_reply.content if block.type == "text")
 
-    SENTENCE = "Two children, a house around 800,000 dollars, close to Boston."
+    SENTENCE = "We run a small bakery and want to move closer to it, somewhere in Springfield, with about $280,000 to spend."
     return SENTENCE, text_of
 
 
@@ -457,7 +497,38 @@ def _(MODEL, client, county_names, json, text_of):
             return {"not a JSON object": text_of(model_reply)}, model_reply
         return values, model_reply
 
-    return (ask_for_values,)
+    return INSTRUCTIONS, ask_for_values, read_json
+
+
+@app.cell
+def _(INSTRUCTIONS, MODEL, SENTENCE, check_values, client, read_json, text_of):
+    # A copy of INSTRUCTIONS with the word "county" changed to "town" in the key name only,
+    # tested on its own so the rest of the notebook keeps using the original INSTRUCTIONS.
+    _test_instructions = INSTRUCTIONS.replace('"county"', '"town"', 1)
+
+    def _ask_with_instructions(sentence, instructions):
+        model_reply = client.messages.create(
+            model=MODEL,
+            max_tokens=300,
+            thinking={"type": "disabled"},
+            system=instructions,
+            messages=[{"role": "user", "content": sentence}],
+        )
+        return read_json(text_of(model_reply))
+
+    _test_values = _ask_with_instructions(SENTENCE, _test_instructions)
+    _test_values, check_values(_test_values)
+    return
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    **3.** I changed the word *county* to *town* in one place in `INSTRUCTIONS` (just in the key name, as a test copy, so the rest of the notebook keeps working): `'"county"'` became `'"town"'`. Asking the same `SENTENCE` again, the model wrote `{"price": 280000, "town": "Hampden"}` — it used the key name `"town"` instead of `"county"`, exactly as instructed.
+
+    `check_values` did **not** catch this. It returned an empty list, meaning it thought the reply was fine. That is because `check_values` reads `values.get("county")`, and since there is no `"county"` key anymore, `.get` quietly returns `None` — the same value it would get if the buyer had truly named no place. `check_values` cannot tell the difference between "the buyer named nowhere" and "the model used the wrong key." If this reply reached `find_towns`, the line `values["county"]` would raise a `KeyError`, since here the key is missing rather than set to `None`. This shows a check is only as good as the cases it was written to catch.
+    """)
+    return
 
 
 @app.cell
@@ -664,7 +735,7 @@ def _(mo):
 
 @app.cell
 def _(MODEL, PRIORITIES, client, text_of, towns_by_priority):
-    PRIORITY_SENTENCE = "We just want the smallest property tax bill we can find."
+    PRIORITY_SENTENCE = "We don't have much saved up, so we need the least expensive houses out there."
 
     def choose_priority(sentence):
         model_reply = client.messages.create(
@@ -687,6 +758,24 @@ def _(MODEL, PRIORITIES, client, text_of, towns_by_priority):
         if _label
         else "No label matched. Ask the buyer again.",
     )
+    return (choose_priority,)
+
+
+@app.cell
+def _(choose_priority):
+    choose_priority("We'd love to be within walking distance of a commuter rail station.")
+    return
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    **4.** I changed `PRIORITY_SENTENCE` to: *"We don't have much saved up, so we need the least expensive houses out there."* I predicted **cheapest homes** before running it, and the model agreed: it answered `cheapest homes`.
+
+    Then I tried a sentence that fits none of the three labels: *"We'd love to be within walking distance of a commuter rail station."* This has nothing to do with tax, home price, or income, but the model still answered `cheapest homes` — it picked one of the three labels anyway, because the instructions tell it to reply with exactly one of them and nothing else. It has no way to say "none of these."
+
+    To let it say that nothing fits, I would add a fourth option to the instructions, such as `none of these`, and tell the model to use it when the sentence does not match price, home value, or income. Then `choose_priority` would check for that label the same way it checks for the others, and the product could ask the buyer a follow-up question instead of silently sorting by the wrong thing.
+    """)
     return
 
 
@@ -726,10 +815,7 @@ def _(MODEL, client, norfolk_facts, numbers_not_given, text_of):
             model=MODEL,
             max_tokens=200,
             thinking={"type": "disabled"},
-            system=(
-                "Explain these facts to a home buyer in two sentences. "
-                "Use only the numbers given, and compute no new ones."
-            ),
+            system="Explain these facts to a home buyer in two sentences. Use only the numbers given.",
             messages=[{"role": "user", "content": facts}],
         )
         return text_of(model_reply)
@@ -739,6 +825,16 @@ def _(MODEL, client, norfolk_facts, numbers_not_given, text_of):
         "explanation": norfolk_explanation,
         "numbers not in the facts": numbers_not_given(norfolk_explanation, norfolk_facts),
     }
+    return
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    **5.** I deleted *", and compute no new ones"* from the instructions in `explain_result`, so they now just say *"Explain these facts to a home buyer in two sentences. Use only the numbers given."*
+
+    Running it again, `numbers_not_given` still came back empty: the explanation only repeated numbers already in `norfolk_facts` (the price, the lowest and highest tax, and the county name's numbers). So this time removing the sentence did not cause a problem — but that is luck, not a guarantee. The model could easily have added something extra, like an average, a monthly cost, or a percentage, none of which our code computed. The instruction *"compute no new ones"* is what was actively telling the model not to do that; without it, there is nothing stopping a future reply from inventing a number that `numbers_not_given` would then have to catch. The check is still useful, but it only works if someone reads its output — it does not stop the model from writing the extra number in the first place.
+    """)
     return
 
 
@@ -754,6 +850,34 @@ def _(mo):
     5. In `explain_result`, delete *and compute no new ones*, and run it again. Does `numbers_not_given` list anything now?
 
     **Going further.** Ask your agent to add a third value, the number of bedrooms, to the JSON and to `check_values`.
+    """)
+    return
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    **1.** I changed `SENTENCE` to: *"We run a small bakery and want to move closer to it, somewhere in Springfield, with about $280,000 to spend."*
+
+    The model read `{"price": 280000, "county": "Hampden"}`. Springfield is in Hampden County, so yes, this is the county I meant.
+    """)
+    return
+
+
+@app.cell
+def _(find_towns):
+    find_towns("We have a budget of $500,000 and want a quiet place with a big yard for our dog.")
+    return
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    **2.** For the sentence *"We have a budget of $500,000 and want a quiet place with a big yard for our dog."*, which names no town and no county, the model put `None` in `county`, exactly as the instructions ask when the buyer names no place in Massachusetts.
+
+    `find_towns` caught this with the line `if values["county"] is None`, and returned the message *"Which part of Massachusetts? Name a town or a county."* instead of running the query.
+
+    My own product should do the same thing: treat a `None` county as a sign the buyer has not said where, and ask a follow-up question rather than guessing or showing every town in the state.
     """)
     return
 
@@ -840,6 +964,11 @@ def _(mo):
 
     **Going further.** Write a second version of `INSTRUCTIONS`, such as one that gives an example sentence and its JSON. Run the same sentences with each version and compare the count and the cost.
     """)
+    return
+
+
+@app.cell
+def _():
     return
 
 
