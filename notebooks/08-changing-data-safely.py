@@ -217,6 +217,56 @@ def _(mo):
     return
 
 
+@app.cell
+def _(build_database, duckdb):
+    _database = build_database()
+    try:
+        _database.execute("DELETE FROM counties WHERE name = 'Norfolk'")
+        _message = "deleted"
+    except duckdb.ConstraintException as _error:
+        _message = str(_error).splitlines()[0]
+    _message
+    return
+
+
+@app.cell
+def _(build_database):
+    _database = build_database()
+    _database.execute("DELETE FROM towns WHERE county = 'Norfolk'")
+    _database.execute("DELETE FROM counties WHERE name = 'Norfolk'")
+    _database.sql("""
+        SELECT (SELECT count(*) FROM towns) AS towns,
+               (SELECT count(*) FROM counties) AS counties
+    """).pl()
+    return
+
+
+@app.cell
+def _(build_database, duckdb, mo):
+    _database = build_database()
+    try:
+        _database.execute("UPDATE towns SET county = 'Atlantis' WHERE name = 'Wellesley'")
+        _message = "updated"
+    except duckdb.Error as _error:
+        _message = str(_error).splitlines()[0]
+    mo.vstack([
+        _message,
+        _database.sql("""
+            SELECT (SELECT count(*) FROM towns) AS towns,
+                   (SELECT count(*) FROM counties) AS counties
+        """).pl(),
+    ])
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    If towns had no foreign key, Wellsley would exist as an independent record with no reference to any other table. But because `towns` does have a foreign key referencing another table, Wellsley must correspond to a valid record in that referenced table, ensuring referential integrity between the two tables.
+    """)
+    return
+
+
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
@@ -350,6 +400,27 @@ def _(mo):
 
     **Going further.** Write a function `move_town(database, town_name, county_name)` that moves any town in one transaction, and test it on a county that does not exist.
     """)
+    return
+
+
+@app.cell
+def _(build_database, duckdb, mo):
+    _database = build_database()
+    try:
+        _database.begin()
+        _database.execute("UPDATE towns SET county = 'Suffolk' WHERE name = 'Cambridge'")
+        _database.execute("UPDATE counties SET towns = towns - 1 WHERE name = 'Middlesex'")
+        _database.execute("UPDATE counties SET towns = towns + 1 WHERE name = 'Suffolk'")
+        _database.commit()
+        _message = "committed"
+    except duckdb.Error as _error:
+        _database.rollback()
+        _message = "rolled back: " + str(_error).splitlines()[0]
+    mo.vstack([
+        _message,
+        find_wrong_counts(_database),
+        _database.sql("SELECT name, county FROM towns WHERE name = 'Cambridge'").pl(),
+    ])
     return
 
 
