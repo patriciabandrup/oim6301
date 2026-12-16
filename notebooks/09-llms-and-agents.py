@@ -1013,6 +1013,7 @@ def _():
         ("a town named like another county", "Something in Franklin, around 450k.", 450_000, "Norfolk"),
         ("part of Boston", "A condo in Dorchester for $550,000.", 550_000, "Suffolk"),
         ("no place at all", "We have two kids and about $800,000 to spend.", 800_000, None),
+        ("a misspelled town", "Looking to buy near Wooster, Massachusetts, around $600,000.", 600_000, "Worcester"),
     ]
     len(TEST_SENTENCES)
     return (TEST_SENTENCES,)
@@ -1073,6 +1074,28 @@ def _(mo):
     2. In a markdown cell, write the count, the cost of one request, and what that cost would be if 1,000 people used your product once a day for a month.
 
     **Going further.** Write a second version of `INSTRUCTIONS`, such as one that gives an example sentence and its JSON. Run the same sentences with each version and compare the count and the cost.
+    """)
+    return
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    **2.** With the misspelled-town sentence added, 5 of 7 came back right, at a cost of at most \$0.000703 for all 7 requests together — about \$0.0001 (one hundredth of a cent) for one request.
+
+    If 1,000 people used the product once a day for 30 days, that is 1,000 × 30 = 30,000 requests, so the cost would be at most about 30,000 × \$0.0001, or roughly **\$3** for the month. Each AI step costs very little by itself; what would add up is many AI steps per product, or a much larger number of users.
+    """)
+    return
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    **1.** I added a *misspelled town* sentence: *"Looking to buy near Wooster, Massachusetts, around $600,000."* ("Wooster" is a misspelling of Worcester.) I expected the model to read past the misspelling, the way a person would, and answer `{"price": 600000, "county": "Worcester"}`.
+
+    Instead the model answered `{"price": 600000, "county": None}` — it did not recognize "Wooster" as a misspelling of a real Massachusetts town, so it treated the sentence as naming no place.
+
+    This is not what my product should want. `check_values` does not catch it either, because a county of `None` looks exactly like a buyer who named no place at all: the product would ask "Which part of Massachusetts?" even though the buyer did name one, just misspelled. A person reading the same sentence would likely guess Worcester. This is a real limit of this AI step: it is only as good as the model's reading of unusual spelling, and a wrong guess here costs the buyer an extra question rather than giving a wrong town.
     """)
     return
 
