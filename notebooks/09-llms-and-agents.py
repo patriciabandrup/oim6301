@@ -322,6 +322,14 @@ def _(mo):
     return
 
 
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    1. My result: the loss at step 1 is about 3.1
+    """)
+    return
+
+
 @app.cell
 def _(mo):
     mo.md(r"""
@@ -734,7 +742,7 @@ def _(mo):
 
 
 @app.cell
-def _(MODEL, PRIORITIES, client, text_of, towns_by_priority):
+def _(MODEL, PRIORITIES, client, text_of):
     PRIORITY_SENTENCE = "We don't have much saved up, so we need the least expensive houses out there."
 
     def choose_priority(sentence):
@@ -751,6 +759,11 @@ def _(MODEL, PRIORITIES, client, text_of, towns_by_priority):
         label = text_of(model_reply).strip().strip(".").lower()
         return label if label in PRIORITIES else None
 
+    return PRIORITY_SENTENCE, choose_priority
+
+
+@app.cell
+def _(PRIORITY_SENTENCE, choose_priority, towns_by_priority):
     _label = choose_priority(PRIORITY_SENTENCE)
     (
         _label,
@@ -758,7 +771,31 @@ def _(MODEL, PRIORITIES, client, text_of, towns_by_priority):
         if _label
         else "No label matched. Ask the buyer again.",
     )
-    return (choose_priority,)
+    return
+
+
+@app.cell
+def _(PRIORITY_SENTENCE):
+    PRIORITY_SENTENCE
+    return
+
+
+@app.cell
+def _(choose_priority):
+    choose_priority("We'd love to be within walking distance of a commuter rail station.")
+    return
+
+
+@app.cell
+def _(PRIORITY_SENTENCE, choose_priority, towns_by_priority):
+    _label = choose_priority(PRIORITY_SENTENCE)
+    (
+        _label,
+        towns_by_priority(_label, "Norfolk", 800_000).head(5)
+        if _label
+        else "No label matched. Ask the buyer again.",
+    )
+    return
 
 
 @app.cell
@@ -825,7 +862,7 @@ def _(MODEL, client, norfolk_facts, numbers_not_given, text_of):
         "explanation": norfolk_explanation,
         "numbers not in the facts": numbers_not_given(norfolk_explanation, norfolk_facts),
     }
-    return
+    return (explain_result,)
 
 
 @app.cell
@@ -878,6 +915,79 @@ def _(mo):
     `find_towns` caught this with the line `if values["county"] is None`, and returned the message *"Which part of Massachusetts? Name a town or a county."* instead of running the query.
 
     My own product should do the same thing: treat a `None` county as a sign the buyer has not said where, and ask a follow-up question rather than guessing or showing every town in the state.
+    """)
+    return
+
+
+@app.cell
+def _(INSTRUCTIONS, MODEL, SENTENCE, check_values, client, read_json, text_of):
+    # 3. 
+    _test_instructions = INSTRUCTIONS.replace('"town"', '"country"', 1)
+
+    def _ask_with_instructions(sentence, instructions):
+        model_reply = client.messages.create(
+            model=MODEL,
+            max_tokens=300,
+            thinking={"type": "disabled"},
+            system=instructions,
+            messages=[{"role": "user", "content": sentence}],
+        )
+        return read_json(text_of(model_reply))
+
+    _test_values = _ask_with_instructions(SENTENCE, _test_instructions)
+    _test_values, check_values(_test_values)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    When  changing "county" to "town", the output gives us the price as determine in terms of the selected town rather than the entire county for "Hampen". When we change it back to "county", the output gives us the price as determined and speficied by "county": "Hampden".
+    """)
+    return
+
+
+@app.cell
+def _(MODEL, PRIORITIES, client, text_of, towns_by_priority):
+    # 4.
+    _PRIORITY_SENTENCE = "We have been saving for years and can finally afford a nice home, we want the most expensive house we can find."
+
+    def _choose_priority(sentence):
+        model_reply = client.messages.create(
+            model=MODEL,
+            max_tokens=50,
+            thinking={"type": "disabled"},
+            system=(
+                "Read what a home buyer wrote. Reply with exactly one of these labels "
+                "and nothing else: " + ", ".join(PRIORITIES)
+            ),
+            messages=[{"role": "user", "content": sentence}],
+        )
+        label = text_of(model_reply).strip().strip(".").lower()
+        return label if label in PRIORITIES else None
+
+    _label = _choose_priority(_PRIORITY_SENTENCE)
+    (
+        _label,
+        towns_by_priority(_label, "Norfolk", 800_000).head(5)
+        if _label
+        else "No label matched. Ask the buyer again.",
+    )
+    return
+
+
+@app.cell
+def _(explain_result, norfolk_facts, numbers_not_given):
+    # 5.
+    _tries = [explain_result(norfolk_facts) for _ in range(5)]
+    [(_explanation, numbers_not_given(_explanation, norfolk_facts)) for _explanation in _tries]
+    return
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    This runs `explain_result` five times on the same facts instead of once, so one lucky reply can't hide a problem. Every time, `numbers_not_given` came back empty: all the numbers the model wrote were already in `norfolk_facts`. But five tries with no problem is still luck, not a guarantee.
     """)
     return
 
