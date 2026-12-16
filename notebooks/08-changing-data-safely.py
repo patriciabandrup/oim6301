@@ -424,6 +424,36 @@ def _(build_database, duckdb, mo):
     return
 
 
+@app.cell
+def _(build_database, duckdb, mo):
+    _database = build_database()
+    try:
+        _database.begin()
+        _database.execute("UPDATE towns SET county = 'Suffolk' WHERE name = 'Cambridge'")
+        _database.execute("UPDATE counties SET towns = towns - 1 WHERE name = 'Middlesex'")
+        _database.execute("UPDATE counties SET towns = towns + 1 WHERE name = 'Suffolk'")
+        _database.execute("UPDATE towns SET population = 0 WHERE name = 'Cambridge'")
+        _database.commit()
+        _message = "committed"
+    except duckdb.Error as _error:
+        _database.rollback()
+        _message = "rolled back: " + str(_error).splitlines()[0]
+    mo.vstack([
+        _message,
+        _database.sql("SELECT name, county FROM towns WHERE name = 'Cambridge'").pl(),
+        _database.sql("SELECT name, towns FROM counties WHERE name IN ('Middlesex', 'Suffolk')").pl(),
+    ])
+    return
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    One change in my business that would take more than one statement: **processing a returned item**. It would take at least three statements: increase the product's stock count in `inventory`, decrease the customer's `total_spent` in `customers`, and update the order's status to `returned` in `orders`. If any one of those failed partway, the stock, the spending total, and the order status could disagree with each other, so they belong in one transaction.
+    """)
+    return
+
+
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
@@ -515,6 +545,54 @@ def _(mo):
     3. Ask your agent for the same function, without mentioning `?`. In a markdown cell under its answer, explain whether its query is safe from SQL injection and how you can tell from the code.
 
     **Going further.** Put a dropdown of the counties above your function with `mo.ui.dropdown`, so that a user picks a county and sees its towns.
+    """)
+    return
+
+
+@app.cell
+def _(build_database):
+    def find_towns_in(database, county_name):
+        return database.sql(
+            """
+            SELECT name, average_single_family_bill_dollars
+            FROM towns
+            WHERE county = ?
+            ORDER BY average_single_family_bill_dollars DESC
+            """,
+            params=[county_name],
+        ).pl()
+
+    find_towns_in(build_database(), "Norfolk")
+    return (find_towns_in,)
+
+
+@app.cell
+def _(build_database, find_towns_in):
+    find_towns_in(build_database(), "Norfolk' OR '1'='1")
+    return
+
+
+@app.cell
+def _(build_database):
+    def towns_in_county(database, county_name):
+        return database.sql(
+            """
+            SELECT name, average_single_family_bill_dollars
+            FROM towns
+            WHERE county = ?
+            ORDER BY average_single_family_bill_dollars DESC
+            """,
+            params=[county_name],
+        ).pl()
+
+    towns_in_county(build_database(), "Norfolk")
+    return
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    My agent's `towns_in_county` is safe from SQL injection. I can tell because the county name never gets pasted into the query text itself (no f-string, no `+`). The query has a `?` in it, and the value is passed separately in `params=[county_name]`. The database treats whatever is in `params` purely as a value to compare against `county`, never as SQL code, so a string like `Norfolk' OR '1'='1` cannot close the quote early or add its own condition.
     """)
     return
 
