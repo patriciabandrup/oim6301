@@ -486,6 +486,26 @@ def _(mo):
     return
 
 
+@app.cell
+def _(LogisticRegression, validation_accuracy):
+    validation_accuracy(LogisticRegression(), ["days_since_last"])
+    return
+
+
+@app.cell
+def _(LogisticRegression, validation_accuracy):
+    validation_accuracy(LogisticRegression(), ["log_orders"])
+    return
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    `log_orders` alone gives a validation accuracy of 0.685, against 0.634 for `days_since_last` alone. Frequency tells the model more than recency does.
+    """)
+    return
+
+
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
@@ -671,6 +691,50 @@ def _(mo):
     return
 
 
+@app.cell
+def _(more_features, validation_accuracy):
+    from sklearn.ensemble import HistGradientBoostingClassifier
+
+    validation_accuracy(HistGradientBoostingClassifier(random_state=0), more_features)
+    return (HistGradientBoostingClassifier,)
+
+
+@app.cell
+def _(
+    HistGradientBoostingClassifier,
+    accuracy_score,
+    more_features,
+    training_features,
+    validation_accuracy,
+):
+    _hgb_model = HistGradientBoostingClassifier(random_state=0).fit(
+        training_features.select(more_features), training_features["bought_again"]
+    )
+    {
+        "validation": validation_accuracy(
+            HistGradientBoostingClassifier(random_state=0), more_features
+        ),
+        "training customers": round(
+            accuracy_score(
+                training_features["bought_again"],
+                _hgb_model.predict(training_features.select(more_features)),
+            ),
+            3,
+        ),
+    }
+    return
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    The gradient boosting model's validation accuracy is 0.659, close to the forest's 0.655 but still below the logistic regression's 0.70. Its training accuracy, 0.831, is well above its validation accuracy, so it is overfitting too, though less than the forest did before the leaf-size limit.
+
+    I would give the marketing team the **logistic regression on `first_features`**. It has the highest validation accuracy of any model tried (about 0.70, against 0.659 for gradient boosting and 0.655 for the limited forest), and its training accuracy is close to its validation accuracy, so it is not overfitting.
+    """)
+    return
+
+
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
@@ -816,6 +880,30 @@ def _(mo):
     2. In a markdown cell, name the baseline you would compare it with, and explain how you would test it before showing a prediction to a user.
 
     **Going further.** Add the model to your product: go through sections 4 to 7 on your own table, and show each prediction with its result on the test rows.
+    """)
+    return
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    **Prediction.** Whether a candidate stock, if traded into the portfolio today, will outperform the portfolio's other holdings over the next 30 days: a yes/no category.
+
+    **Rows.** Past trades: one stock, one portfolio, one trade date, from the portfolio's trade history.
+
+    **Features.** Facts known at the time of the trade: the stock's recent price trend, its sector, its weight if added, the portfolio's current mix of sectors, and the portfolio's recent return.
+
+    *Assumption:* this assumes the trade history records what each stock did in the 30 days after each past trade. If it does not, that 30-day outcome would need to be computed first, since this kind of model needs a known answer to learn from.
+    """)
+    return
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    **Baseline.** Always predict "outperform," the more common answer, the same way `DummyClassifier` does in this notebook. The fitted model has to beat this baseline's accuracy to be worth using.
+
+    **Testing before showing a prediction.** Split trades by time, the same way this notebook splits customers: train on trades up to some date, keep later trades aside as the test set, and never look at the test trades while choosing the model. Measure validation accuracy on a holdout during refinement, then measure the chosen model on the test trades once, and show that test number next to every prediction, so the user knows how far to trust it.
     """)
     return
 
